@@ -4,3 +4,10 @@ __pycache__/
 .env
 node_modules/
 
+# Terraform
+
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+

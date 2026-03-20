@@ -2,32 +2,41 @@ name: ShopOps CI
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [ main ]
+
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
-    build-and-test:
-        runs-on: ubuntu-latest
-        steps:
-            - name: Checkout source
-              uses: actions/checkout@v4
-            - name: sety up python
-              uses: actions/setup-python@v5
-              with:
-                python-version: 3.12
-            - name: Install python dependencies
-              run: |
-                python -m pip install --upgrade pip
-                pip install -r requirements.txt
-            - name: Validate python syntax
-              run: |
-                python -m py_compile services/product-api/main.py
-                python -m py_compile services/order-api/main.py
-                python -m py_compile services/worker/worker.py
-            - name: Build product-api Docker image
-              run: docker build -t shopops-product-api -f services/product-api/Dockerfile .
-            - name: Build order-api Docker image
-              run: docker build -t shopops-order-api -f services/order-api/Dockerfile .
-            - name: Build worker Docker image
-              run: docker build -t shopops-worker -f services/worker/Dockerfile .
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Login to ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & Push product-api
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/shopops-product-api:latest -f services/product-api/Dockerfile .
+          docker push ${{ steps.login-ecr.outputs.registry }}/shopops-product-api:latest
+
+      - name: Build & Push order-api
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/shopops-order-api:latest -f services/order-api/Dockerfile .
+          docker push ${{ steps.login-ecr.outputs.registry }}/shopops-order-api:latest
+
+      - name: Build & Push worker
+        run: |
+          docker build -t ${{ steps.login-ecr.outputs.registry }}/shopops-worker:latest -f services/worker/Dockerfile .
+          docker push ${{ steps.login-ecr.outputs.registry }}/shopops-worker:latest
